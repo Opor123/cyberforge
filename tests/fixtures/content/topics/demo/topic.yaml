@@ -1,0 +1,14 @@
+id: demo
+title: Demo Topic
+track: foundations
+position: 1
+summary: Fixture topic used by the test suite.
+sections:
+  - id: basics
+    title: Basics
+skills:
+  - id: demo.one
+    title: Demo skill one
+  - id: demo.two
+    title: Demo skill two
+    requires: [demo.one]

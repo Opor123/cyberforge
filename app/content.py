@@ -1,0 +1,117 @@
+"""Load curriculum files from content/ into the content tables + search index.
+
+Layout:
+    content/topics/<topic>/topic.yaml        topic, sections, skills
+    content/topics/<topic>/lessons/*.md      YAML front-matter + Markdown body
+    content/missions/*.yaml                  (phase 3)
+
+The loader rebuilds content tables on every start. Learner tables are untouched,
+so editing or adding a lesson never loses progress.
+"""
+from pathlib import Path
+import json
+import sqlite3
+
+import yaml
+
+TRACKS = {"foundations", "offensive", "ai"}
+DIFFICULTIES = {"beginner", "intermediate", "advanced", "expert"}
+LESSON_REQUIRED = ("id", "title", "section", "difficulty", "duration", "objectives")
+
+
+class ContentError(ValueError):
+    pass
+
+
+def _front_matter(path: Path) -> tuple[dict, str]:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        raise ContentError(f"{path}: missing YAML front-matter")
+    _, meta, body = text.split("---\n", 2)
+    return yaml.safe_load(meta) or {}, body.strip()
+
+
+def _check_quiz(path: Path, quiz: list) -> None:
+    for q in quiz:
+        for key in ("id", "q", "options", "answer", "explain"):
+            if key not in q:
+                raise ContentError(f"{path}: quiz item missing '{key}'")
+        if not 0 <= q["answer"] < len(q["options"]):
+            raise ContentError(f"{path}: quiz '{q['id']}' answer index out of range")
+
+
+def load_content(conn: sqlite3.Connection, content_dir: Path) -> dict:
+    """Rebuild content tables. Returns counts. Raises ContentError on bad files."""
+    topics_dir = content_dir / "topics"
+    counts = {"topics": 0, "lessons": 0, "skills": 0}
+    with conn:
+        for table in ("lesson_skills", "lesson_prereqs", "lessons", "sections",
+                      "skill_prereqs", "skills", "topics"):
+            conn.execute(f"DELETE FROM {table}")
+        conn.execute("DELETE FROM search_index WHERE kind = 'lesson'")
+
+        lesson_ids: set[str] = set()
+        for topic_file in sorted(topics_dir.glob("*/topic.yaml")):
+            t = yaml.safe_load(topic_file.read_text(encoding="utf-8"))
+            if t.get("track") not in TRACKS:
+                raise ContentError(f"{topic_file}: track must be one of {sorted(TRACKS)}")
+            conn.execute(
+                "INSERT INTO topics(id,title,track,position,summary) VALUES (?,?,?,?,?)",
+                (t["id"], t["title"], t["track"], t["position"], t.get("summary", "")),
+            )
+            counts["topics"] += 1
+            sections = {}
+            for i, s in enumerate(t.get("sections", [])):
+                sid = f"{t['id']}/{s['id']}"
+                sections[s["id"]] = sid
+                conn.execute("INSERT INTO sections VALUES (?,?,?,?)", (sid, t["id"], s["title"], i))
+            for sk in t.get("skills", []):
+                conn.execute("INSERT INTO skills VALUES (?,?,?)", (sk["id"], sk["title"], t["id"]))
+                for req in sk.get("requires", []):
+                    conn.execute("INSERT INTO skill_prereqs VALUES (?,?)", (sk["id"], req))
+                counts["skills"] += 1
+
+            for pos, md in enumerate(sorted((topic_file.parent / "lessons").glob("*.md"))):
+                meta, body = _front_matter(md)
+                missing = [k for k in LESSON_REQUIRED if k not in meta]
+                if missing:
+                    raise ContentError(f"{md}: missing fields {missing}")
+                if meta["difficulty"] not in DIFFICULTIES:
+                    raise ContentError(f"{md}: bad difficulty '{meta['difficulty']}'")
+                if meta["section"] not in sections:
+                    raise ContentError(f"{md}: unknown section '{meta['section']}'")
+                if meta["id"] in lesson_ids:
+                    raise ContentError(f"{md}: duplicate lesson id '{meta['id']}'")
+                lesson_ids.add(meta["id"])
+                quiz = meta.get("quiz", [])
+                _check_quiz(md, quiz)
+                conn.execute(
+                    "INSERT INTO lessons VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (meta["id"], t["id"], sections[meta["section"]], meta["title"],
+                     meta["difficulty"], int(meta["duration"]), pos,
+                     json.dumps(meta["objectives"]), json.dumps(quiz),
+                     meta.get("next"), body, str(md.relative_to(content_dir))),
+                )
+                for req in meta.get("prerequisites", []):
+                    conn.execute("INSERT INTO lesson_prereqs VALUES (?,?)", (meta["id"], req))
+                for skill, weight in (meta.get("skills") or {}).items():
+                    conn.execute("INSERT INTO lesson_skills VALUES (?,?,?)",
+                                 (meta["id"], skill, float(weight)))
+                conn.execute(
+                    "INSERT INTO search_index(kind,ref_id,title,body) VALUES ('lesson',?,?,?)",
+                    (meta["id"], meta["title"], body),
+                )
+                counts["lessons"] += 1
+
+        # Dangling references are content bugs: fail loudly at startup.
+        bad = conn.execute(
+            "SELECT lesson_id, requires_id FROM lesson_prereqs "
+            "WHERE requires_id NOT IN (SELECT id FROM lessons)").fetchall()
+        if bad:
+            raise ContentError(f"unknown prerequisite lessons: {[tuple(r) for r in bad]}")
+        bad = conn.execute(
+            "SELECT lesson_id, skill_id FROM lesson_skills "
+            "WHERE skill_id NOT IN (SELECT id FROM skills)").fetchall()
+        if bad:
+            raise ContentError(f"lessons reference unknown skills: {[tuple(r) for r in bad]}")
+    return counts

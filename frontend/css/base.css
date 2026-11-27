@@ -1,0 +1,8 @@
+/* Phase 0 placeholder styles. The real facility UI arrives in phase 1. */
+:root { --bg:#0d0d12; --panel:#16161f; --text:#e6e3f0; --muted:#8a86a0; --accent:#9b6cff; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui, sans-serif; }
+.topbar { padding:12px 20px; background:var(--panel); border-bottom:1px solid #26263a; }
+.topbar strong { color:var(--accent); letter-spacing:.15em; }
+#status { color:var(--muted); margin-left:12px; font-size:.85em; }
+main { max-width:900px; margin:24px auto; padding:0 20px; }
