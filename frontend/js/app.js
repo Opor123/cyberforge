@@ -1,22 +1,57 @@
-// Phase 0: confirm the backend is reachable and list topics.
-const $ = (sel) => document.querySelector(sel);
+// Hash router. Each view module exports render(main, ...params) and returns a promise.
+import { get } from "./api.js";
+import { errorView } from "./ui.js";
+import * as home from "./views/home.js";
+import * as academy from "./views/academy.js";
+import * as topic from "./views/topic.js";
+import * as lesson from "./views/lesson.js";
+import * as skills from "./views/skills.js";
 
-async function api(path) {
-  const r = await fetch(`/api${path}`);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.json();
+const ROUTES = [
+  [/^#?\/?$/, home, "home"],
+  [/^#\/academy$/, academy, "academy"],
+  [/^#\/topic\/([^/]+)$/, topic, "academy"],
+  [/^#\/lesson\/([^/]+)$/, lesson, "academy"],
+  [/^#\/skills$/, skills, "skills"],
+];
+
+const main = document.getElementById("view");
+
+async function route() {
+  const hash = location.hash || "#/";
+  let view = null, nav = null, params = [];
+  for (const [re, v, n] of ROUTES) {
+    const m = hash.match(re);
+    if (m) { view = v; nav = n; params = m.slice(1); break; }
+  }
+  document.querySelectorAll("[data-nav]").forEach((a) => {
+    if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  if (!view) {
+    main.innerHTML = `<div class="panel empty"><p>There's no page at this address.</p><a href="#/">Go to Today</a></div>`;
+    return;
+  }
+  main.innerHTML = `<p class="muted">Loading…</p>`;
+  try {
+    await view.render(main, ...params.map(decodeURIComponent));
+  } catch (e) {
+    main.innerHTML = errorView(e);
+  }
+  window.scrollTo(0, 0);
 }
 
-async function boot() {
+async function status() {
+  const el = document.getElementById("status");
   try {
-    const h = await api("/health");
-    $("#status").textContent = `online · schema v${h.schema_version} · ${h.content.lessons} lessons`;
-    const topics = await api("/topics");
-    $("#view").innerHTML = topics.length
-      ? topics.map((t) => `<p>${t.title} — ${t.lesson_count} lessons</p>`).join("")
-      : "<p>No topics loaded yet.</p>";
-  } catch (e) {
-    $("#status").textContent = "backend unreachable";
+    const h = await get("/health");
+    el.textContent = `Online, ${h.content.lessons} lessons`;
+  } catch {
+    el.textContent = "Server unreachable";
+    el.classList.add("down");
   }
 }
-boot();
+
+window.addEventListener("hashchange", route);
+route();
+status();

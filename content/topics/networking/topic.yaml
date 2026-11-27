@@ -1,0 +1,17 @@
+id: networking
+title: Networking
+track: foundations
+position: 2
+summary: How data moves between machines, and where that movement can be observed, abused and defended.
+sections:
+  - id: fundamentals
+    title: Fundamentals
+skills:
+  - id: net.models
+    title: Network layer models
+  - id: net.ip
+    title: IPv4 addressing
+    requires: [net.models]
+  - id: net.tcp
+    title: TCP connections and ports
+    requires: [net.ip]

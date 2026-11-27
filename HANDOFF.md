@@ -6,14 +6,30 @@ from beginner to expert ethical hacker / red teamer, then into AI security (atta
 Full spec: `docs/BRIEF.md`. Agreed changes to that spec: see `CLAUDE.md` → "Project decisions".
 
 ## 2. Current state
-**Phase 0 (skeleton) — done, 7/7 tests passing.**
-- FastAPI app starts, runs migrations, loads content, serves the frontend.
-- Full database schema exists (`app/migrations/001_init.sql`) for all later phases.
-- Content loader validates lesson files and fails loudly on bad references.
-- Endpoints: `GET /api/health`, `/api/topics`, `/api/topics/{id}`, `/api/lessons/{id}`, `/api/search?q=`.
-- Frontend is a placeholder shell (lists topics). No real curriculum content yet.
+**Phase 0 (skeleton) — done. Phase 1 (academy + learning engine) — done, 32/32 tests passing (not yet committed).**
+- FastAPI app starts, runs migrations (001, 002), loads content, serves the frontend.
+- Content loader validates lesson files, fails loudly on bad references and on prerequisite cycles.
+- Deterministic learning engine in `app/engine/` (mastery, SM-2, recommendations with reasons).
+- Facility UI: Today (recommendations, reviews, topic mastery), Academy (tracks, search, topic tree with
+  filters and lock reasons), lesson reader + knowledge check, Skill matrix (depth levels + history sparkline).
+- Starter content: `content/topics/networking` (3 lessons). Short-form; Phase 8 expands to the 25-field format.
 
-Run: `pip install -r requirements-dev.txt && pytest -q && uvicorn app.main:app --port 8600`
+Run (Windows dev laptop uses `.venv`): `pip install -r requirements-dev.txt && pytest -q && uvicorn app.main:app --port 8600`
+For a throwaway DB while testing, set `CF_DATA_DIR` to a temp folder (keeps `data/` untouched).
+
+### Phase 1 decisions (agreed with user)
+- **Completion:** a lesson with a quiz completes when one submission scores ≥ 70%. A quiz-less lesson completes via "Mark complete".
+- **Prerequisites are a hard lock:** `GET /lessons/{id}` returns metadata + `missing` but no body/quiz; start/complete/quiz return 423.
+- **Mastery (computed on read, never stored as truth):** lesson = (0.2·completed + 0.8·EMA(quiz scores, α=0.5)) × retention.
+  Retention = 1 until a review is due, then `max(0.5, exp(-overdue/interval))`. Quiz-less lessons: 0.5 when completed.
+  Skill = weighted mean of its lessons (front-matter weights). Topic = mean of its skills that have lessons.
+  Bands: <0.2 novice, <0.5 apprentice, <0.8 adept, ≥0.8 master. Weak = attempted and < 0.6.
+- **SM-2:** score→quality table aligned to the pass mark (≥0.9→5, ≥0.8→4, ≥0.7→3, ≥0.5→2, >0→1, 0→0); q<3 = lapse (interval 1 day).
+  Schedule starts on completion. A due review always updates it; an early retake only counts if it fails.
+  Failing a review never un-completes a lesson.
+- **Recommendations (in order):** review_due → weak (prerequisites first) → in_progress → next unlocked (active topics first). Locked lessons are never recommended.
+- **No XP in Phase 1.** Phase 2 can derive XP from `lesson_progress` / `quiz_submissions` history.
+- Time comes from `app.state.now` (UTC, `YYYY-MM-DD HH:MM:SS`), so tests can time-travel.
 
 ## 3. Active files
 | File | Purpose |
@@ -22,10 +38,22 @@ Run: `pip install -r requirements-dev.txt && pytest -q && uvicorn app.main:app -
 | `app/config.py` | settings, `CF_*` env overrides |
 | `app/db.py` | sqlite connection + migration runner |
 | `app/content.py` | content loader + validation + FTS indexing |
-| `app/migrations/001_init.sql` | schema |
-| `app/routers/system.py`, `academy.py` | API |
-| `frontend/` | `index.html`, `css/base.css`, `js/app.js` (placeholder) |
-| `tests/` | `conftest.py`, `test_phase0.py`, `fixtures/content/` |
+| `app/clock.py` | UTC time helpers |
+| `app/migrations/001_init.sql`, `002_learning.sql` | schema (002: quiz_submissions, mastery_snapshots, extra columns) |
+| `app/engine/sm2.py`, `mastery.py` | pure SM-2 and mastery math |
+| `app/engine/state.py` | loads learner state, derives mastery/locks, skill tiers |
+| `app/engine/recommend.py` | ordered recommendation rules with reason strings |
+| `app/routers/system.py`, `academy.py` | health; topics/lessons (with status, lock, mastery), search |
+| `app/routers/progress.py` | `POST /lessons/{id}/start`, `/complete`, `/quiz` (server grading) |
+| `app/routers/engine.py` | `GET /progress`, `/recommendations`, `/reviews`, `/skills`, `/skills/{id}/history` |
+| `frontend/` | `index.html`, `css/base.css` (theme tokens), `js/app.js` (hash router), `js/api.js`, `js/ui.js`, `js/views/{home,academy,topic,lesson,skills}.js` |
+| `tests/` | `test_phase0.py`, `test_engine.py` (pure), `test_phase1.py` (API), fixtures: `demo` + `extra` topics |
+
+### UI design tokens (keep consistent in later phases)
+Bedrock `#15141b`, slab `#1d1c26`, seam `#2d2b3a`, text `#e8e5f0`, violet `#a78bfa` (actions/mastery),
+signal blue `#7cb7ff` (time-based things only: reviews). Headings Bahnschrift/DIN stack, body Segoe UI/Noto
+stack, system fonts only. Sentence case, no all-caps labels. Shared 4-segment mastery meter (`ui.meter`).
+Skill matrix metaphor: depth levels (Surface, Level −1, …).
 
 ### Content format
 `content/topics/<topic>/topic.yaml`:
@@ -46,11 +74,17 @@ then the Markdown body. The body must cover the 25 lesson fields in BRIEF §7 (a
 - Created project skeleton, schema, loader, API, tests, placeholder frontend.
 - Renamed "Domain" → "Topic"; hierarchy is Topic → Section → Lesson.
 - Copied original spec to `docs/BRIEF.md`; added `CLAUDE.md` with rules and decisions.
+- Phase 1: migration 002, `app/engine/`, progress + engine routers, academy router annotated with
+  learner state, cycle check in loader, full facility UI, networking starter topic, 25 new tests.
+  `test_phase0.py` updated: schema version 2, fixture counts now 2 topics / 4 lessons / 4 skills.
 
 ## 5. Failed attempts
 - Could not create the GitHub repo from the cloud session (no permission); user created it.
 - Cloud session could read but not push to `Opor123/cyberforge` (Claude GitHub App not authorised).
   Decision: continue on the user's laptop with Claude Code and push from there.
+- Laptop `.venv` was missing packages at the start of Phase 1; `pip install -r requirements-dev.txt` fixed it.
+- Headless Edge screenshots: Edge enforces a ~492px minimum viewport, so a 390px screenshot looks clipped.
+  Use ≥500px for mobile checks.
 
 ## 6. Next steps
 Approved topic list (27 topics, each beginner → expert):
@@ -59,7 +93,9 @@ Approved topic list (27 topics, each beginner → expert):
 - AI security: 24 ML & LLM Foundations · 25 Attacking AI Systems · 26 Defending AI Systems · 27 AI Red Team Capstone
 
 Phases (user chose: build everything, no partial delivery):
-1. Academy UI + progress + quiz grading + learning engine (mastery, SM-2 review, recommendations with reasons) + Skill Matrix. Use the frontend-design / ui-ux-pro-max skills for the facility UI.
+1. ~~Academy UI + progress + quiz grading + learning engine + Skill Matrix~~ — done (awaiting commit approval).
+   Not covered yet from BRIEF §8, carry forward: adaptive difficulty, personalised practice, exercise/hint
+   tracking (arrives with missions in Phase 3), bookmarks (Phase 6).
 2. RPG: XP ledger, levels, achievements, streaks (no penalty for breaks).
 3. Mission/CTF engine from `content/missions/*.yaml`, hashed answers, staged hints.
 4. Workshop tools (browser-side) + Simulation Lab (fake FS/terminal, no host exec).

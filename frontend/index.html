@@ -7,8 +7,14 @@
   <link rel="stylesheet" href="/css/base.css">
 </head>
 <body>
-  <header class="topbar"><strong>CYBERFORGE</strong> <span id="status">connecting…</span></header>
-  <main id="view"></main>
+  <nav class="rail" aria-label="Main">
+    <div class="brand">CYBER<span>FORGE</span></div>
+    <a class="nav" href="#/" data-nav="home">Today</a>
+    <a class="nav" href="#/academy" data-nav="academy">Academy</a>
+    <a class="nav" href="#/skills" data-nav="skills">Skill matrix</a>
+    <div class="status" id="status">Connecting…</div>
+  </nav>
+  <main id="view" tabindex="-1"></main>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

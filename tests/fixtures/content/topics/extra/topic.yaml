@@ -1,0 +1,14 @@
+id: extra
+title: Extra Topic
+track: offensive
+position: 2
+summary: Second fixture topic (cross-topic prerequisites, quiz-less lessons).
+sections:
+  - id: core
+    title: Core
+skills:
+  - id: extra.read
+    title: Extra reading skill
+  - id: extra.deep
+    title: Extra deep skill
+    requires: [demo.two]

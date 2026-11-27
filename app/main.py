@@ -8,10 +8,11 @@ import logging
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from .clock import utcnow
 from .config import load_settings
 from .content import load_content
 from .db import connect, migrate
-from .routers import academy, system
+from .routers import academy, engine, progress, system
 
 log = logging.getLogger("cyberforge")
 
@@ -34,8 +35,9 @@ def create_app(settings=None) -> FastAPI:
         conn.close()
 
     app = FastAPI(title="CyberForge", lifespan=lifespan, docs_url="/api/docs")
-    app.include_router(system.router, prefix="/api")
-    app.include_router(academy.router, prefix="/api")
+    app.state.now = utcnow  # tests replace this to time-travel
+    for r in (system, academy, progress, engine):
+        app.include_router(r.router, prefix="/api")
     if settings.frontend_dir.exists():
         app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="ui")
     return app

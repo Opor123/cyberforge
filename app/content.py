@@ -114,4 +114,30 @@ def load_content(conn: sqlite3.Connection, content_dir: Path) -> dict:
             "WHERE skill_id NOT IN (SELECT id FROM skills)").fetchall()
         if bad:
             raise ContentError(f"lessons reference unknown skills: {[tuple(r) for r in bad]}")
+        # Prerequisites are a hard lock, so a cycle would lock lessons forever.
+        cycle = _find_cycle(conn.execute("SELECT lesson_id, requires_id FROM lesson_prereqs"))
+        if cycle:
+            raise ContentError(f"prerequisite cycle: {' -> '.join(cycle)}")
     return counts
+
+
+def _find_cycle(edges) -> list[str] | None:
+    graph: dict[str, list[str]] = {}
+    for a, b in edges:
+        graph.setdefault(a, []).append(b)
+    state: dict[str, int] = {}  # 1 = on current path, 2 = finished
+
+    def visit(node: str, path: list[str]) -> list[str] | None:
+        state[node] = 1
+        for nxt in graph.get(node, []):
+            if state.get(nxt) == 1:
+                return path[path.index(nxt):] + [nxt]
+            if nxt not in state and (found := visit(nxt, path + [nxt])):
+                return found
+        state[node] = 2
+        return None
+
+    for start in graph:
+        if start not in state and (found := visit(start, [start])):
+            return found
+    return None
