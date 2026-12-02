@@ -19,7 +19,24 @@ export function meter(value, band, { label = true } = {}) {
   return `<span class="meter-wrap" title="Mastery ${pct(v)}"><span class="meter" role="img" aria-label="Mastery ${pct(v)}">${segs}</span>${text}</span>`;
 }
 
-export const diffTag = (d) => `<span class="tag ${esc(d)}">${esc(d)}</span>`;
+// Level progress: one continuous bar (mastery uses the segmented meter instead).
+export function xpBar(p) {
+  const fill = p.level_span ? (p.into_level / p.level_span) * 100 : 0;
+  return `<div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.level_span}"
+      aria-valuenow="${p.into_level}" aria-label="Progress to level ${p.level + 1}">
+    <b style="width:${fill.toFixed(1)}%"></b></div>`;
+}
+
+export function streakText(s) {
+  if (!s.current) return s.total_active_days ? "No current streak. Any lesson or check today starts one." : "Start a streak today.";
+  const days = `${s.current}-day streak`;
+  if (s.active_today) return `${days}, today counted.`;
+  if (s.rest_days_left === 0) return `${days}. Rest days used up: learn today to keep it.`;
+  if (s.rest_days_left < s.rest_days) return `${days}. Resting: safe for ${s.rest_days_left} more day${s.rest_days_left === 1 ? "" : "s"}.`;
+  return `${days}. Do a lesson or check today to extend it.`;
+}
+
+export const diffTag =(d) => `<span class="tag ${esc(d)}">${esc(d)}</span>`;
 
 export function when(dueAt) {
   const due = new Date(dueAt.replace(" ", "T") + "Z");

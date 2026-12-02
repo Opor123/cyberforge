@@ -1,0 +1,84 @@
+# Achievements. Each has exactly one rule; XP is paid once when it's earned.
+# Rule types: lessons_completed, lessons_mastered, reviews_passed, perfect_quizzes,
+# skills_mastered, active_days, best_streak, comebacks, level, topic_completed (topic id).
+
+- id: first-steps
+  title: First steps
+  description: Complete your first lesson.
+  rule: {lessons_completed: 1}
+  xp: 25
+- id: ten-lessons
+  title: Getting serious
+  description: Complete 10 lessons.
+  rule: {lessons_completed: 10}
+  xp: 100
+- id: fifty-lessons
+  title: Deep in the stacks
+  description: Complete 50 lessons.
+  rule: {lessons_completed: 50}
+  xp: 250
+- id: clean-run
+  title: Clean run
+  description: Score 100% on a knowledge check.
+  rule: {perfect_quizzes: 1}
+  xp: 25
+- id: precision
+  title: Precision
+  description: Score 100% on knowledge checks in 10 different lessons.
+  rule: {perfect_quizzes: 10}
+  xp: 100
+- id: first-review
+  title: It stuck
+  description: Pass your first spaced review.
+  rule: {reviews_passed: 1}
+  xp: 25
+- id: twenty-five-reviews
+  title: Long-term memory
+  description: Pass 25 spaced reviews.
+  rule: {reviews_passed: 25}
+  xp: 150
+- id: first-lesson-mastered
+  title: Nailed it
+  description: Bring a lesson to Master level.
+  rule: {lessons_mastered: 1}
+  xp: 25
+- id: first-skill-mastered
+  title: Specialised
+  description: Bring a skill to Master level.
+  rule: {skills_mastered: 1}
+  xp: 50
+- id: ten-skills-mastered
+  title: Broad toolkit
+  description: Bring 10 skills to Master level.
+  rule: {skills_mastered: 10}
+  xp: 200
+- id: seven-active-days
+  title: Regular
+  description: Learn on 7 different days.
+  rule: {active_days: 7}
+  xp: 50
+- id: streak-fourteen
+  title: Rhythm
+  description: Reach a 14-day streak (rest days don't break it).
+  rule: {best_streak: 14}
+  xp: 100
+- id: streak-thirty
+  title: Habit formed
+  description: Reach a 30-day streak.
+  rule: {best_streak: 30}
+  xp: 250
+- id: comeback
+  title: Welcome back
+  description: Return to learning after a break of a week or more.
+  rule: {comebacks: 1}
+  xp: 50
+- id: level-ten
+  title: Operator grade
+  description: Reach level 10.
+  rule: {level: 10}
+  xp: 100
+- id: networking-complete
+  title: Packet whisperer
+  description: Complete every lesson in Networking.
+  rule: {topic_completed: networking}
+  xp: 150

@@ -12,10 +12,15 @@ from pydantic import BaseModel
 
 from .. import clock
 from ..engine import mastery as M
+from ..engine import rewards
 from ..engine import sm2
 from ..engine import state as S
 
 router = APIRouter(tags=["progress"])
+
+
+def _rewards(request: Request, now) -> dict:
+    return rewards.sync(request.app.state.db, now, request.app.state.settings.local_tz)
 
 
 class QuizAnswers(BaseModel):
@@ -93,7 +98,9 @@ def complete_lesson(lesson_id: str, request: Request):
     with db:
         _complete(db, lesson_id, clock.fmt(now))
         st = _snapshot(db, lesson_id, now)
-    return {"lesson_id": lesson_id, "status": "completed", "mastery": st.lesson_mastery[lesson_id]}
+        gained = _rewards(request, now)
+    return {"lesson_id": lesson_id, "status": "completed", "mastery": st.lesson_mastery[lesson_id],
+            "rewards": gained}
 
 
 @router.post("/lessons/{lesson_id}/quiz")
@@ -119,12 +126,15 @@ def submit_quiz(lesson_id: str, body: QuizAnswers, request: Request):
     prog = db.execute("SELECT status FROM lesson_progress WHERE lesson_id = ?", (lesson_id,)).fetchone()
     was_completed = bool(prog and prog["status"] == "completed")
     sched = db.execute("SELECT * FROM review_schedule WHERE lesson_id = ?", (lesson_id,)).fetchone()
+    due = bool(sched) and clock.parse(sched["due_at"]) <= now
+    was_due = was_completed and due  # only due reviews earn review XP
 
     review = None
     with db:
         sub = db.execute(
-            "INSERT INTO quiz_submissions(lesson_id, correct, total, score, is_review, created_at) "
-            "VALUES (?,?,?,?,?,?)", (lesson_id, correct, len(quiz), score, was_completed, stamp))
+            "INSERT INTO quiz_submissions(lesson_id, correct, total, score, is_review, was_due, "
+            "created_at) VALUES (?,?,?,?,?,?,?)",
+            (lesson_id, correct, len(quiz), score, was_completed, was_due, stamp))
         db.executemany(
             "INSERT INTO assessment_attempts(lesson_id, question_id, correct, chosen, "
             "submission_id, created_at) VALUES (?,?,?,?,?,?)",
@@ -141,17 +151,17 @@ def submit_quiz(lesson_id: str, body: QuizAnswers, request: Request):
         else:
             # A due review always counts. An early retake only counts if it fails:
             # forgetting is evidence, but cramming early shouldn't stretch intervals.
-            due = clock.parse(sched["due_at"]) <= now
             if due or score < M.PASS_SCORE:
                 card = sm2.Card(sched["ease"], sched["interval_days"],
                                 sched["repetitions"], sched["lapses"])
                 review = _schedule(db, lesson_id, card, score, now)
         st = _snapshot(db, lesson_id, now)
+        gained = _rewards(request, now)
 
     return {
         "lesson_id": lesson_id, "score": score, "correct": correct, "total": len(quiz),
         "passed": score >= M.PASS_SCORE, "pass_score": M.PASS_SCORE,
         "completed_now": completed_now, "is_review": was_completed,
         "status": st.status(lesson_id), "mastery": st.lesson_mastery[lesson_id],
-        "review": review, "results": results,
+        "review": review, "results": results, "rewards": gained,
     }

@@ -118,7 +118,43 @@ def load_content(conn: sqlite3.Connection, content_dir: Path) -> dict:
         cycle = _find_cycle(conn.execute("SELECT lesson_id, requires_id FROM lesson_prereqs"))
         if cycle:
             raise ContentError(f"prerequisite cycle: {' -> '.join(cycle)}")
+        counts["achievements"] = _load_achievements(conn, content_dir / "achievements.yaml")
     return counts
+
+
+ACHIEVEMENT_RULES = {"lessons_completed", "lessons_mastered", "reviews_passed", "perfect_quizzes",
+                     "skills_mastered", "active_days", "best_streak", "comebacks", "level",
+                     "topic_completed"}
+
+
+def _load_achievements(conn: sqlite3.Connection, path: Path) -> int:
+    """Achievements are data: one rule per achievement, e.g. {lessons_completed: 10}."""
+    conn.execute("DELETE FROM achievements")
+    if not path.exists():
+        return 0
+    items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    topics = {r[0] for r in conn.execute("SELECT id FROM topics")}
+    seen: set[str] = set()
+    for pos, a in enumerate(items):
+        for key in ("id", "title", "description", "rule", "xp"):
+            if key not in a:
+                raise ContentError(f"{path}: achievement missing '{key}': {a}")
+        if a["id"] in seen:
+            raise ContentError(f"{path}: duplicate achievement '{a['id']}'")
+        seen.add(a["id"])
+        if not isinstance(a["rule"], dict) or len(a["rule"]) != 1:
+            raise ContentError(f"{path}: '{a['id']}' rule must have exactly one key")
+        (rule, value), = a["rule"].items()
+        if rule not in ACHIEVEMENT_RULES:
+            raise ContentError(f"{path}: '{a['id']}' unknown rule '{rule}'")
+        if rule == "topic_completed":
+            if value not in topics:
+                raise ContentError(f"{path}: '{a['id']}' references unknown topic '{value}'")
+        elif not (isinstance(value, int) and value > 0):
+            raise ContentError(f"{path}: '{a['id']}' threshold must be a positive integer")
+        conn.execute("INSERT INTO achievements VALUES (?,?,?,?,?,?,?)",
+                     (a["id"], a["title"], a["description"], rule, str(value), int(a["xp"]), pos))
+    return len(items)
 
 
 def _find_cycle(edges) -> list[str] | None:

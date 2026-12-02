@@ -6,8 +6,10 @@ from beginner to expert ethical hacker / red teamer, then into AI security (atta
 Full spec: `docs/BRIEF.md`. Agreed changes to that spec: see `CLAUDE.md` → "Project decisions".
 
 ## 2. Current state
-**Phase 0 (skeleton) — done. Phase 1 (academy + learning engine) — done, 32/32 tests passing (not yet committed).**
-- FastAPI app starts, runs migrations (001, 002), loads content, serves the frontend.
+**Phases 0–1 done and pushed (`94d95a5`). Phase 2 (RPG) — done, 54/54 tests passing (not yet committed).**
+- FastAPI app starts, runs migrations (001–003), loads content + achievements, syncs XP, serves the frontend.
+- RPG: derived XP ledger, levels + red-team ranks, data-driven achievements, rest-day streaks,
+  Profile page, level/streak strip + recent activity on Today, XP breakdown after each check.
 - Content loader validates lesson files, fails loudly on bad references and on prerequisite cycles.
 - Deterministic learning engine in `app/engine/` (mastery, SM-2, recommendations with reasons).
 - Facility UI: Today (recommendations, reviews, topic mastery), Academy (tracks, search, topic tree with
@@ -31,6 +33,26 @@ For a throwaway DB while testing, set `CF_DATA_DIR` to a temp folder (keeps `dat
 - **No XP in Phase 1.** Phase 2 can derive XP from `lesson_progress` / `quiz_submissions` history.
 - Time comes from `app.state.now` (UTC, `YYYY-MM-DD HH:MM:SS`), so tests can time-travel.
 
+### Phase 2 decisions (agreed with user)
+- **XP is derived, not hand-awarded.** `app/engine/rewards.sync()` inserts every earned-but-unrecorded entry;
+  `UNIQUE(reason, ref_id)` makes it idempotent. Runs after each quiz/complete and at startup (= backfill,
+  stamped with the original event time). Ledger is append-only; mastery decay never removes XP.
+- **Values** (all in `app/engine/xp.py`): lesson complete 50/100/200/400 by difficulty; lesson first reaches
+  master (≥0.8) +50% of that; due review passed 20×tier, failed 5; skill reaches master 150; achievements per YAML.
+  Early retakes and failed first attempts: 0.
+- **Level** = floor(√(xp/50)) + 1. Rank every 5 levels: Recruit, Apprentice Operator, Operator, Specialist,
+  Senior Operator, Team Lead, Red Team Lead, Principal, Adversary Architect, Ghost (46+).
+- **Reviews:** `quiz_submissions.was_due` marks due reviews (only those earn review XP). Pre-003 rows were
+  estimated: passed review submissions, max one per lesson per day.
+- **Streaks:** active day = completed lesson or any knowledge-check submission, in server local time
+  (`CF_UTC_OFFSET` overrides; tests pin UTC+7). Up to 2 missed days in a row are rest. Total active days never drops.
+  "Welcome back" achievement for returning after 7+ days away.
+- **Achievements** live in `content/achievements.yaml`: one rule each (`lessons_completed`, `lessons_mastered`,
+  `reviews_passed`, `perfect_quizzes`, `skills_mastered`, `active_days`, `best_streak`, `comebacks`, `level`,
+  `topic_completed`). Loader validates rule type, threshold and topic id.
+- **Deferred:** daily missions / weekly challenges / boss investigations → Phase 3; facility customisation →
+  Phase 7; spendable skill points dropped (would bypass hard locks and "rewards reflect learning").
+
 ## 3. Active files
 | File | Purpose |
 |---|---|
@@ -46,8 +68,13 @@ For a throwaway DB while testing, set `CF_DATA_DIR` to a temp folder (keeps `dat
 | `app/routers/system.py`, `academy.py` | health; topics/lessons (with status, lock, mastery), search |
 | `app/routers/progress.py` | `POST /lessons/{id}/start`, `/complete`, `/quiz` (server grading) |
 | `app/routers/engine.py` | `GET /progress`, `/recommendations`, `/reviews`, `/skills`, `/skills/{id}/history` |
-| `frontend/` | `index.html`, `css/base.css` (theme tokens), `js/app.js` (hash router), `js/api.js`, `js/ui.js`, `js/views/{home,academy,topic,lesson,skills}.js` |
-| `tests/` | `test_phase0.py`, `test_engine.py` (pure), `test_phase1.py` (API), fixtures: `demo` + `extra` topics |
+| `app/migrations/003_rpg.sql` | `quiz_submissions.was_due`, `achievements` table, XP time index |
+| `app/engine/xp.py`, `streaks.py` | pure: XP values, level curve, ranks; streak + comeback maths |
+| `app/engine/rewards.py` | `sync()` (XP + achievements), `stats()`, ledger labels |
+| `app/routers/profile.py` | `GET/PATCH /profile`, `GET /xp`, `/achievements`, `/activity` |
+| `content/achievements.yaml` | 16 starter achievements |
+| `frontend/` | `index.html`, `css/base.css` (theme tokens), `js/app.js` (hash router), `js/api.js`, `js/ui.js`, `js/views/{home,academy,topic,lesson,skills,profile}.js` |
+| `tests/` | `test_phase0.py`, `test_engine.py` (pure), `test_phase1.py` (API), `test_rpg.py` (pure), `test_phase2.py` (API), fixtures: `demo` + `extra` topics + `achievements.yaml` |
 
 ### UI design tokens (keep consistent in later phases)
 Bedrock `#15141b`, slab `#1d1c26`, seam `#2d2b3a`, text `#e8e5f0`, violet `#a78bfa` (actions/mastery),
@@ -77,6 +104,9 @@ then the Markdown body. The body must cover the 25 lesson fields in BRIEF §7 (a
 - Phase 1: migration 002, `app/engine/`, progress + engine routers, academy router annotated with
   learner state, cycle check in loader, full facility UI, networking starter topic, 25 new tests.
   `test_phase0.py` updated: schema version 2, fixture counts now 2 topics / 4 lessons / 4 skills.
+- Phase 2: migration 003, `xp.py`, `streaks.py`, `rewards.py`, profile router, startup XP sync, achievements
+  loader, `CF_UTC_OFFSET` setting, Profile view + Today strip + quiz reward note, 22 new tests.
+  `test_phase0.py`: schema version 3, counts include 5 achievements; `conftest.py` pins tz to UTC+7.
 
 ## 5. Failed attempts
 - Could not create the GitHub repo from the cloud session (no permission); user created it.
@@ -93,10 +123,12 @@ Approved topic list (27 topics, each beginner → expert):
 - AI security: 24 ML & LLM Foundations · 25 Attacking AI Systems · 26 Defending AI Systems · 27 AI Red Team Capstone
 
 Phases (user chose: build everything, no partial delivery):
-1. ~~Academy UI + progress + quiz grading + learning engine + Skill Matrix~~ — done (awaiting commit approval).
+1. ~~Academy UI + progress + quiz grading + learning engine + Skill Matrix~~ — done, pushed.
    Not covered yet from BRIEF §8, carry forward: adaptive difficulty, personalised practice, exercise/hint
    tracking (arrives with missions in Phase 3), bookmarks (Phase 6).
-2. RPG: XP ledger, levels, achievements, streaks (no penalty for breaks).
+2. ~~RPG: XP ledger, levels, achievements, streaks~~ — done (awaiting commit approval).
+   Phase 3 should add: daily missions + weekly challenges + boss investigations, mission XP
+   (new `reason` values in `rewards.sync`, e.g. `mission_task`), mission rule types for achievements.
 3. Mission/CTF engine from `content/missions/*.yaml`, hashed answers, staged hints.
 4. Workshop tools (browser-side) + Simulation Lab (fake FS/terminal, no host exec).
 5. AI Mentor: 4 modes, FTS context, Ollama proxy, offline fallback.

@@ -1,0 +1,25 @@
+- id: first-steps
+  title: First steps
+  description: Complete your first lesson.
+  rule: {lessons_completed: 1}
+  xp: 25
+- id: demo-done
+  title: Demo done
+  description: Complete the demo topic.
+  rule: {topic_completed: demo}
+  xp: 100
+- id: level-three
+  title: Level three
+  description: Reach level 3.
+  rule: {level: 3}
+  xp: 10
+- id: streak-three
+  title: Three days
+  description: Reach a 3-day streak.
+  rule: {best_streak: 3}
+  xp: 10
+- id: comeback
+  title: Welcome back
+  description: Return after a week or more away.
+  rule: {comebacks: 1}
+  xp: 50

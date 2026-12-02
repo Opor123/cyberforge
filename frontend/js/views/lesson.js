@@ -116,9 +116,19 @@ function showResult(main, form, l, r) {
   else if (r.is_review) msg = "Practice recorded. The review schedule only moves when a review is due.";
   else msg = `You need ${pct(r.pass_score)} to complete this lesson. Read the explanations, then retake it.`;
   form.querySelector("#qresult").innerHTML = `<div class="panel result ${r.passed ? "pass" : ""}">
-    <p style="margin:0"><strong>${r.correct} of ${r.total} correct (${pct(r.score)}).</strong> ${esc(msg)}</p></div>`;
+    <p style="margin:0"><strong>${r.correct} of ${r.total} correct (${pct(r.score)}).</strong> ${esc(msg)}</p>
+    ${rewardsNote(r.rewards)}</div>`;
   main.querySelector("#mastery").innerHTML = meter(r.mastery, null);
   if (r.status === "completed") main.querySelector("#after").innerHTML = nextLink(l);
+}
+
+// What this action earned. Nothing is shown when nothing was earned.
+function rewardsNote(rw) {
+  if (!rw || !rw.xp_gained) return "";
+  const lines = rw.entries.map((e) => `<li><span class="xp-amt">+${e.amount} XP</span> ${esc(e.label)}</li>`).join("");
+  const up = rw.level_after > rw.level_before
+    ? `<p class="levelup">Level ${rw.level_after} reached. Rank: ${esc(rw.rank_after)}.</p>` : "";
+  return `<ul class="rewards">${lines}</ul>${up}`;
 }
 
 function renderManual(main, box, l) {
@@ -131,7 +141,7 @@ function renderManual(main, box, l) {
   box.querySelector("#done").addEventListener("click", async (e) => {
     e.target.disabled = true;
     const r = await post(`/lessons/${encodeURIComponent(l.id)}/complete`);
-    box.innerHTML = `<p>Marked complete.</p>`;
+    box.innerHTML = `<div class="panel result pass"><p style="margin:0">Marked complete.</p>${rewardsNote(r.rewards)}</div>`;
     main.querySelector("#mastery").innerHTML = meter(r.mastery, null);
     main.querySelector("#after").innerHTML = nextLink(l);
   });

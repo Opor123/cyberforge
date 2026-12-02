@@ -172,10 +172,70 @@ main { padding: 40px 48px 80px; max-width: 1180px; width: 100%; min-width: 0; }
 
 .empty { padding: 32px; text-align: center; color: var(--muted); }
 
+/* ---------- RPG (phase 2) ---------- */
+.xpbar { height: 8px; background: var(--seam); border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+.xpbar b { display: block; height: 100%; background: linear-gradient(90deg, var(--violet-deep), var(--violet)); border-radius: 99px; }
+.xp-amt { color: var(--violet); font: 600 .9rem var(--head); white-space: nowrap; }
+.lvl { font: 700 1.05rem var(--head); color: var(--text); }
+
+.operator {
+  display: grid; grid-template-columns: auto auto minmax(160px, 1fr) auto; gap: 16px; align-items: center;
+  margin: -8px 0 20px; padding: 10px 16px; border: 1px solid var(--seam); border-radius: var(--r-md);
+  color: var(--text); text-decoration: none; background: var(--slab);
+}
+.operator:hover { border-color: #4a3f73; color: var(--text); }
+.operator .rank { color: var(--violet); font-family: var(--head); }
+.operator .xpwrap { display: flex; flex-direction: column; }
+.operator .streak { color: var(--signal); text-align: right; max-width: 32ch; }
+
+.rewards { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--seam); font-size: .92rem; }
+.rewards li { display: flex; gap: 10px; align-items: baseline; }
+.rewards .xp-amt { min-width: 70px; }
+.levelup { margin: 10px 0 0; font: 600 1.05rem var(--head); color: var(--violet); }
+
+.idcard {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 32px;
+  padding: 24px 28px; border: 1px solid #3b3359; border-radius: var(--r-md);
+  background: linear-gradient(180deg, #221f31, var(--slab));
+}
+.callsign { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.callsign label { width: 100%; }
+.callsign input {
+  font: 700 1.6rem var(--head); color: var(--text); background: transparent; width: min(16ch, 100%);
+  border: 0; border-bottom: 1px dashed var(--seam); padding: 2px 0;
+}
+.callsign input:focus { border-bottom-color: var(--violet); outline: none; }
+.callsign .btn { padding: 6px 12px; }
+.rankline { margin: 0; font-family: var(--head); color: var(--violet); }
+.rankline .lvl { margin-right: 8px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 20px; margin: 0; }
+.stats dt { font-size: .8rem; color: var(--muted); }
+.stats dd { margin: 0; font: 700 1.5rem var(--head); }
+
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.badge { padding: 14px 16px; border: 1px dashed var(--seam); border-radius: var(--r-md); display: flex; flex-direction: column; gap: 4px; }
+.badge .t { font: 600 1rem var(--head); color: var(--muted); }
+.badge .d { font-size: .88rem; color: var(--muted); }
+.badge .f { font-size: .8rem; color: var(--muted); margin-top: auto; padding-top: 6px; }
+.badge.earned { border: 1px solid #4a3f73; background: #221f31; }
+.badge.earned .t { color: var(--text); }
+.badge.earned .f { color: var(--violet); }
+.ledger > li { padding: 9px 0; }
+.ledger .xp-amt { display: inline-block; min-width: 72px; text-align: right; margin-left: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mini { height: 3px; background: var(--seam); border-radius: 2px; overflow: hidden; }
+.mini b { display: block; height: 100%; background: var(--violet-deep); }
+
 @media (max-width: 1000px) {
   .reader { grid-template-columns: 1fr; }
   .toc { display: none; }
   .grid-2 { grid-template-columns: 1fr; }
+  .idcard { grid-template-columns: 1fr; }
+  .operator { grid-template-columns: auto 1fr; }
+  .operator .xpwrap, .operator .streak { grid-column: 1 / -1; text-align: left; max-width: none; }
+}
+@media (max-width: 560px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 720px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

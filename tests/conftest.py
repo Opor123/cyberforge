@@ -1,3 +1,4 @@
+from datetime import timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ def settings(tmp_path):
         content_dir=FIXTURES,
         frontend_dir=tmp_path / "no-frontend",
         ollama_url="http://127.0.0.1:9",  # nothing listens here
+        tz=timezone(timedelta(hours=7)),  # fixed day boundary for streak tests
         default_model="test-model",
     )
 

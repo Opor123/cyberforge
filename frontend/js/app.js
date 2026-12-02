@@ -6,6 +6,7 @@ import * as academy from "./views/academy.js";
 import * as topic from "./views/topic.js";
 import * as lesson from "./views/lesson.js";
 import * as skills from "./views/skills.js";
+import * as profile from "./views/profile.js";
 
 const ROUTES = [
   [/^#?\/?$/, home, "home"],
@@ -13,6 +14,7 @@ const ROUTES = [
   [/^#\/topic\/([^/]+)$/, topic, "academy"],
   [/^#\/lesson\/([^/]+)$/, lesson, "academy"],
   [/^#\/skills$/, skills, "skills"],
+  [/^#\/profile$/, profile, "profile"],
 ];
 
 const main = document.getElementById("view");

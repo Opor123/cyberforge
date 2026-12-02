@@ -13,13 +13,13 @@ from .conftest import FIXTURES
 def test_health_reports_schema_and_content(client):
     r = client.get("/api/health").json()
     assert r["status"] == "ok"
-    assert r["schema_version"] == 2
-    assert r["content"] == {"topics": 2, "lessons": 4, "skills": 4}
+    assert r["schema_version"] == 3
+    assert r["content"] == {"topics": 2, "lessons": 4, "skills": 4, "achievements": 5}
 
 
 def test_migrations_are_idempotent(tmp_path):
     conn = connect(tmp_path / "x.db")
-    assert migrate(conn) == [1, 2]
+    assert migrate(conn) == [1, 2, 3]
     assert migrate(conn) == []
 
 
