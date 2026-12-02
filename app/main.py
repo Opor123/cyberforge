@@ -3,9 +3,10 @@
 Run locally:  uvicorn app.main:app --host 127.0.0.1 --port 8600
 """
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from .clock import utcnow
@@ -41,6 +42,18 @@ def create_app(settings=None) -> FastAPI:
 
     app = FastAPI(title="CyberForge", lifespan=lifespan, docs_url="/api/docs")
     app.state.now = utcnow  # tests replace this to time-travel
+
+    # One shared sqlite3 connection, but sync endpoints run in a thread pool: parallel
+    # requests would interleave cursors and transactions. One learner -> just serialise /api.
+    db_lock = asyncio.Lock()
+
+    @app.middleware("http")
+    async def one_db_user_at_a_time(request: Request, call_next):
+        if not request.url.path.startswith("/api"):
+            return await call_next(request)
+        async with db_lock:
+            return await call_next(request)
+
     for r in (system, academy, progress, engine, profile):
         app.include_router(r.router, prefix="/api")
     if settings.frontend_dir.exists():

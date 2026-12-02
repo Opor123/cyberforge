@@ -6,7 +6,11 @@ from beginner to expert ethical hacker / red teamer, then into AI security (atta
 Full spec: `docs/BRIEF.md`. Agreed changes to that spec: see `CLAUDE.md` → "Project decisions".
 
 ## 2. Current state
-**Phases 0–1 done and pushed (`94d95a5`). Phase 2 (RPG) — done, 54/54 tests passing (not yet committed).**
+**Phases 0–2 done and pushed (`44b5f73`). Concurrency fix applied, 55/55 tests passing (not yet committed). Phase 3 planned, not started.**
+- **Fix (uncommitted):** server log showed `IndexError` in `state.py` on `/api/recommendations`. Cause: one shared
+  sqlite3 connection (`check_same_thread=False`) used by sync endpoints running in parallel threads → cursors and
+  transactions interleave. Fix: `asyncio.Lock` middleware in `app/main.py` serialises `/api` requests.
+  Repro test: `tests/test_concurrency.py` (240 parallel GETs). Fails without the fix.
 - FastAPI app starts, runs migrations (001–003), loads content + achievements, syncs XP, serves the frontend.
 - RPG: derived XP ledger, levels + red-team ranks, data-driven achievements, rest-day streaks,
   Profile page, level/streak strip + recent activity on Today, XP breakdown after each check.
@@ -52,6 +56,33 @@ For a throwaway DB while testing, set `CF_DATA_DIR` to a temp folder (keeps `dat
   `topic_completed`). Loader validates rule type, threshold and topic id.
 - **Deferred:** daily missions / weekly challenges / boss investigations → Phase 3; facility customisation →
   Phase 7; spendable skill points dropped (would bypass hard locks and "rewards reflect learning").
+
+### Phase 3 plan (agreed so far)
+- Existing schema: `missions` content table (001, safe to drop/recreate) and `mission_attempts` learner table.
+- Migration 004: recreate `missions` with `kind` (standard|boss), `topic_id`, `summary`, `position`; new learner
+  table `mission_hints(mission_id, task_id, hint_index, revealed_at)`; `mission_attempts.answer` (normalised text).
+- Mission YAML: `id, title, kind, topic, difficulty, requires: {lessons: [...]}, skills, briefing, scenario,
+  background, objectives, evidence: [{title, kind, body}], tasks: [{id, prompt, xp, answers: [sha256...],
+  match: normal|exact, hints: [...], explain}]`. Fictional org, `.example` domains, RFC 5737 IPs.
+- Answer check: hash = `sha256("<mission>/<task>/" + normalised)`; normal = NFKC, trim, casefold, collapse spaces;
+  `hmac.compare_digest`. Explanations only returned for solved tasks; hint text only once revealed.
+- **Hints (decided):** staged, in order; cost 10% / 20% / 30% of task XP (cumulative), task pays at least 25%.
+  Wrong answers cost nothing. Hints after solving are free.
+- **Daily/weekly (decided):** daily = 3 small goals picked from learner state (due review, a mission task,
+  a lesson), bonus XP when all 3 are done; weekly = one featured unsolved mission per ISO week with a bonus.
+  Missing a day never costs anything.
+- **Boss (decided):** one multi-stage capstone per topic, tasks unlock in order, locked until the topic's skills
+  reach adept (≥ 0.5). Big XP + achievement.
+- XP via `rewards.sync()`: `mission_task` (ref `mission/task`, stamped at first correct attempt, minus hint costs
+  revealed before it), `mission_complete` (ref mission id), `daily` (ref `daily:YYYY-MM-DD`), `weekly`
+  (ref `weekly:YYYY-Www`). New achievement rules: `missions_completed`, `bosses_defeated`, `hintless_missions`,
+  `dailies_completed`, `weeklies_completed`.
+- Endpoints: `GET /missions`, `GET /missions/today`, `GET /missions/{id}` (423 if locked),
+  `POST /missions/{id}/tasks/{task}/answer`, `POST /missions/{id}/tasks/{task}/hint`.
+- New files: `app/engine/missions.py` (pure), `app/routers/missions.py`, `app/tools/hash_answer.py`,
+  `frontend/js/views/{missions,mission}.js`, `content/missions/*.yaml`, `tests/test_missions.py`, `tests/test_phase3.py`.
+- **Still open:** answer storage — hashes in YAML via helper (recommended; loader rejects plaintext) vs plaintext
+  hashed at load.
 
 ## 3. Active files
 | File | Purpose |
@@ -126,7 +157,7 @@ Phases (user chose: build everything, no partial delivery):
 1. ~~Academy UI + progress + quiz grading + learning engine + Skill Matrix~~ — done, pushed.
    Not covered yet from BRIEF §8, carry forward: adaptive difficulty, personalised practice, exercise/hint
    tracking (arrives with missions in Phase 3), bookmarks (Phase 6).
-2. ~~RPG: XP ledger, levels, achievements, streaks~~ — done (awaiting commit approval).
+2. ~~RPG: XP ledger, levels, achievements, streaks~~ — done, pushed (`44b5f73`).
    Phase 3 should add: daily missions + weekly challenges + boss investigations, mission XP
    (new `reason` values in `rewards.sync`, e.g. `mission_task`), mission rule types for achievements.
 3. Mission/CTF engine from `content/missions/*.yaml`, hashed answers, staged hints.
